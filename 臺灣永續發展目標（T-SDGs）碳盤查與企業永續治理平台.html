@@ -1,0 +1,1486 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>臺灣永續發展目標（T-SDGs）碳盤查與企業永續治理平台</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Noto Sans TC -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- PDF.js for client-side PDF parsing -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script>
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Noto Sans TC"', 'Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        forest: {
+                            950: '#052e16',
+                            900: '#064e3b',
+                            800: '#065f46',
+                            700: '#047857',
+                            600: '#059669',
+                            500: '#10b981',
+                            100: '#d1fae5',
+                            50: '#ecfdf5',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #f3f7f5;
+            color: #163024;
+        }
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #eef3f0; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        /* 原文證據螢光筆高亮 */
+        .hl-kw {
+            background-color: #bbf7d0;
+            color: #064e3b;
+            padding: 1px 4px;
+            border-radius: 4px;
+            font-weight: 600;
+        }
+        .hl-num {
+            background-color: #fde68a;
+            color: #78350f;
+            padding: 1px 4px;
+            border-radius: 4px;
+            font-weight: 700;
+        }
+        .accordion-content {
+            transition: max-height 0.3s ease-out, opacity 0.3s ease-out;
+            max-height: 0;
+            overflow: hidden;
+            opacity: 0;
+        }
+        .accordion-item.active .accordion-content {
+            max-height: 1200px;
+            opacity: 1;
+        }
+        .accordion-item.active .accordion-chevron {
+            transform: rotate(180deg);
+        }
+        .tab-panel { display: none; }
+        .tab-panel.active { display: block; }
+        .drop-zone-active {
+            border-color: #10b981 !important;
+            background-color: #ecfdf5 !important;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased">
+
+    <!-- 頂部深森林綠標題列與全域連動摘要 -->
+    <header class="bg-emerald-950 text-white shadow-lg sticky top-0 z-40">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-400 to-emerald-600 flex items-center justify-center shadow-inner shrink-0">
+                    <i class="fa-solid fa-leaf text-white text-lg"></i>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-bold tracking-wide leading-tight">臺灣永續發展目標（T-SDGs）碳盤查與企業永續治理平台</h1>
+                    <p class="text-[11px] text-emerald-200/80 hidden sm:block">報告書比對 • 邊界據點與排放源鑑別 • 碳費與減碳 ROI • 金管會合規快篩 • 供應鏈與內部碳定價</p>
+                </div>
+            </div>
+
+            <!-- 即時全域碳盤查連動指標 -->
+            <div class="flex items-center gap-3 text-xs">
+                <div class="px-3 py-1.5 rounded-xl bg-emerald-900/90 border border-emerald-700/70 flex items-center gap-2">
+                    <span class="text-emerald-300">邊界總排放：</span>
+                    <span id="headerTotalEmission" class="font-bold text-white text-sm">0</span>
+                    <span class="text-emerald-300/80">tCO2e</span>
+                </div>
+                <div class="hidden md:flex px-3 py-1.5 rounded-xl bg-emerald-900/90 border border-emerald-700/70 items-center gap-2">
+                    <span class="text-emerald-300">預估碳費：</span>
+                    <span id="headerCarbonFee" class="font-bold text-amber-300 text-sm">NT$ 0</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 多頁籤導覽列 -->
+        <div class="bg-emerald-900 border-t border-emerald-800/80">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 overflow-x-auto">
+                <nav class="flex space-x-1 py-1.5 min-w-max" role="tablist">
+                    <button type="button" onclick="switchTab('tab-report')" data-tab="tab-report" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-2 bg-emerald-600 text-white shadow-sm cursor-pointer">
+                        <i class="fa-solid fa-file-shield"></i>
+                        總覽與報告書比對
+                    </button>
+                    <button type="button" onclick="switchTab('tab-boundary')" data-tab="tab-boundary" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-2 text-emerald-100 hover:bg-emerald-800 cursor-pointer">
+                        <i class="fa-solid fa-industry"></i>
+                        邊界據點與排放源鑑別
+                    </button>
+                    <button type="button" onclick="switchTab('tab-fee')" data-tab="tab-fee" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-2 text-emerald-100 hover:bg-emerald-800 cursor-pointer">
+                        <i class="fa-solid fa-coins"></i>
+                        碳費試算與減碳 ROI
+                    </button>
+                    <button type="button" onclick="switchTab('tab-fsc')" data-tab="tab-fsc" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-2 text-emerald-100 hover:bg-emerald-800 cursor-pointer">
+                        <i class="fa-solid fa-scale-balanced"></i>
+                        金管會上市櫃合規快篩
+                    </button>
+                    <button type="button" onclick="switchTab('tab-supply')" data-tab="tab-supply" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-2 text-emerald-100 hover:bg-emerald-800 cursor-pointer">
+                        <i class="fa-solid fa-network-wired"></i>
+                        供應鏈 Scope 3 與內部碳定價
+                    </button>
+                </nav>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主要工作區 -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+        <!-- ==========================================================
+             頁籤一：總覽與報告書比對（T-SDGs）
+        =========================================================== -->
+        <section id="tab-report" class="tab-panel active space-y-6">
+            <!-- 上傳與控制卡片 -->
+            <div class="bg-white rounded-2xl shadow-sm border border-emerald-100 p-5 sm:p-6 space-y-5">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-100">
+                    <div>
+                        <h2 class="text-lg font-bold text-emerald-950 flex items-center gap-2">
+                            <i class="fa-solid fa-file-signature text-emerald-600"></i>
+                            永續報告書上傳與 T-SDGs 智慧比對
+                        </h2>
+                        <p class="text-xs text-slate-500 mt-0.5">所有檔案皆於瀏覽器本地端解析，自動偵測主題關聯度並比對臺灣 18 項永續發展核心目標</p>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" onclick="loadSample('esg')" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-900 border border-emerald-200 hover:bg-emerald-100 transition cursor-pointer">
+                            <i class="fa-solid fa-file-circle-check text-emerald-600"></i>
+                            載入範例：永續報告書
+                        </button>
+                        <button type="button" onclick="loadSample('irrelevant')" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-100 transition cursor-pointer">
+                            <i class="fa-solid fa-file-circle-xmark text-amber-600"></i>
+                            載入範例：無關報告（餐廳菜單）
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                    <div class="lg:col-span-5">
+                        <div id="dropZone" class="h-full border-2 border-dashed border-emerald-200 rounded-2xl p-6 flex flex-col items-center justify-center text-center bg-emerald-50/30 hover:bg-emerald-50/70 hover:border-emerald-400 transition cursor-pointer min-h-[180px]">
+                            <input id="fileInput" type="file" accept=".pdf,.txt,.md,.csv" class="hidden" onchange="handleFileSelect(event)">
+                            <div class="w-12 h-12 rounded-2xl bg-white shadow-sm border border-emerald-100 flex items-center justify-center text-emerald-600 text-xl mb-3">
+                                <i class="fa-solid fa-cloud-arrow-up"></i>
+                            </div>
+                            <p class="text-sm font-semibold text-slate-700">點擊上傳報告書，或拖曳檔案至此</p>
+                            <p class="text-xs text-slate-400 mt-1">支援 .pdf（pdf.js 本地解析）、.txt、.md、.csv</p>
+                            <p id="fileStatus" class="text-xs font-medium text-emerald-800 mt-3 px-3 py-1 rounded-full bg-emerald-100 hidden"></p>
+                            <div id="pdfProgress" class="hidden w-full max-w-xs mt-3">
+                                <div class="w-full bg-slate-200 rounded-full h-1.5 overflow-hidden">
+                                    <div id="pdfProgressBar" class="bg-emerald-600 h-1.5 rounded-full transition-all duration-200" style="width: 0%"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="lg:col-span-7 flex flex-col">
+                        <div class="flex items-center justify-between mb-1.5">
+                            <label for="reportText" class="text-xs font-semibold text-slate-600">報告書文字內容（可直接貼上或由檔案自動填入）</label>
+                            <span id="reportCharCount" class="text-xs text-slate-400">0 字元</span>
+                        </div>
+                        <textarea id="reportText" rows="7" oninput="updateReportCharCount()" placeholder="請上傳永續報告書檔案，或在此直接貼上報告文字內容..." class="w-full flex-grow rounded-2xl border border-slate-300 bg-slate-50/50 p-3.5 text-sm text-slate-700 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 focus:bg-white outline-none transition resize-none leading-relaxed"></textarea>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <button type="button" onclick="clearReport()" class="text-xs text-slate-500 hover:text-red-600 font-medium inline-flex items-center gap-1.5 px-3 py-2 rounded-xl hover:bg-red-50 transition cursor-pointer">
+                        <i class="fa-regular fa-trash-can"></i> 清空內容
+                    </button>
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        <button type="button" onclick="exportCSV()" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-emerald-700 text-emerald-800 bg-white hover:bg-emerald-50 text-sm font-semibold transition cursor-pointer">
+                            <i class="fa-solid fa-file-csv"></i> 匯出 CSV 報告
+                        </button>
+                        <button type="button" onclick="runReportAnalysis()" class="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold shadow-md transition cursor-pointer">
+                            <i class="fa-solid fa-magnifying-glass-chart"></i> 開始比對分析
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 關聯度防呆警示 -->
+            <div id="relevanceBanner" class="hidden rounded-2xl shadow-sm border p-5"></div>
+
+            <!-- 分析結果儀表板 -->
+            <div id="reportDashboard" class="hidden space-y-6">
+                <!-- 4 大 KPI -->
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div class="bg-white rounded-2xl border border-emerald-100 p-4 shadow-sm">
+                        <p class="text-xs font-semibold text-slate-500">主題關聯度分數</p>
+                        <p id="kpiRelevance" class="text-2xl sm:text-3xl font-black text-emerald-900 mt-1">0%</p>
+                        <div class="w-full bg-slate-100 rounded-full h-1.5 mt-2">
+                            <div id="kpiRelevanceBar" class="h-1.5 rounded-full bg-emerald-500 transition-all duration-500" style="width: 0%"></div>
+                        </div>
+                    </div>
+                    <div class="bg-white rounded-2xl border border-emerald-100 p-4 shadow-sm">
+                        <p class="text-xs font-semibold text-slate-500">18 項目標平均成熟度</p>
+                        <p id="kpiAvgScore" class="text-2xl sm:text-3xl font-black text-emerald-700 mt-1">0 分</p>
+                        <p class="text-[11px] text-slate-400 mt-1">防漂綠權重評分</p>
+                    </div>
+                    <div class="bg-white rounded-2xl border border-emerald-100 p-4 shadow-sm">
+                        <p class="text-xs font-semibold text-slate-500">已涵蓋核心目標</p>
+                        <p id="kpiCovered" class="text-2xl sm:text-3xl font-black text-teal-700 mt-1">0 / 18</p>
+                        <p class="text-[11px] text-slate-400 mt-1">含非核家園（目標 18）</p>
+                    </div>
+                    <div class="bg-white rounded-2xl border border-emerald-100 p-4 shadow-sm">
+                        <p class="text-xs font-semibold text-slate-500">Lv.3 量化實績目標</p>
+                        <p id="kpiLv3" class="text-2xl sm:text-3xl font-black text-amber-600 mt-1">0 / 18</p>
+                        <p class="text-[11px] text-slate-400 mt-1">具數值與單位佐證</p>
+                    </div>
+                </div>
+
+                <!-- 18 項目標長條圖 -->
+                <div class="bg-white rounded-2xl border border-emerald-100 p-5 shadow-sm">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                        <div>
+                            <h3 class="text-base font-bold text-emerald-950">臺灣 18 項永續發展核心目標對應得分</h3>
+                            <p class="text-xs text-slate-500">Lv.0 未提及 (0分) ｜ Lv.1 政策宣示 (30分) ｜ Lv.2 行動方案 (60分) ｜ Lv.3 量化實績 (75–100分)</p>
+                        </div>
+                        <div class="flex items-center gap-3 text-xs">
+                            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-600"></span> Lv.3</span>
+                            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-sky-500"></span> Lv.2</span>
+                            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-amber-400"></span> Lv.1</span>
+                        </div>
+                    </div>
+                    <div class="relative w-full h-72 sm:h-80">
+                        <canvas id="sdgBarChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- 18 項目標明細列表與螢光筆高亮 -->
+                <div class="bg-white rounded-2xl border border-emerald-100 p-5 shadow-sm">
+                    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                        <div>
+                            <h3 class="text-base font-bold text-emerald-950">T-SDGs 目標明細、GRI/TCFD 對照與原文證據</h3>
+                            <p class="text-xs text-slate-500 mt-0.5">展開項目可檢視螢光筆高亮：<span class="hl-kw text-[11px]">命中關鍵字</span> <span class="hl-num text-[11px] ml-1">量化數據</span></p>
+                        </div>
+                        <select id="sdgFilter" onchange="renderSdgCards()" class="rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                            <option value="all">顯示全部 18 項</option>
+                            <option value="lv3">僅看 Lv.3 量化實績</option>
+                            <option value="lv12">僅看 Lv.1–2 需補強</option>
+                            <option value="lv0">僅看 Lv.0 未提及</option>
+                        </select>
+                    </div>
+                    <div id="sdgCardsContainer" class="space-y-2.5"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==========================================================
+             頁籤二：邊界據點與排放源鑑別（ISO 14064-1 連動）
+        =========================================================== -->
+        <section id="tab-boundary" class="tab-panel space-y-6">
+            <!-- 總量摘要卡片 -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="bg-emerald-950 text-white rounded-2xl p-4 shadow-sm">
+                    <p class="text-xs text-emerald-300">總排放量 (Scope 1+2+3)</p>
+                    <p id="bTotalAll" class="text-2xl font-black mt-1">0</p>
+                    <p class="text-[11px] text-emerald-200/80 mt-0.5">tCO2e / 年</p>
+                </div>
+                <div class="bg-white rounded-2xl border border-emerald-100 p-4 shadow-sm">
+                    <p class="text-xs font-semibold text-slate-500">範疇一 (直接排放)</p>
+                    <p id="bTotalS1" class="text-2xl font-black text-emerald-800 mt-1">0</p>
+                    <p class="text-[11px] text-slate-400 mt-0.5">tCO2e • 燃料與製程逸散</p>
+                </div>
+                <div class="bg-white rounded-2xl border border-emerald-100 p-4 shadow-sm">
+                    <p class="text-xs font-semibold text-slate-500">範疇二 (能源間接)</p>
+                    <p id="bTotalS2" class="text-2xl font-black text-teal-700 mt-1">0</p>
+                    <p class="text-[11px] text-slate-400 mt-0.5">tCO2e • 外購電力</p>
+                </div>
+                <div class="bg-white rounded-2xl border border-emerald-100 p-4 shadow-sm">
+                    <p class="text-xs font-semibold text-slate-500">範疇三 (其他間接)</p>
+                    <p id="bTotalS3" class="text-2xl font-black text-sky-700 mt-1">0</p>
+                    <p class="text-[11px] text-slate-400 mt-0.5">tCO2e • 運輸與差旅</p>
+                </div>
+            </div>
+
+            <!-- 圖表：據點排放量 vs 範疇佔比 -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <div class="lg:col-span-5 bg-white rounded-2xl border border-emerald-100 p-5 shadow-sm">
+                    <h3 class="text-sm font-bold text-emerald-950 mb-3">各範疇 (Scope 1/2/3) 排放量佔比</h3>
+                    <div class="relative h-60 w-full flex items-center justify-center">
+                        <canvas id="scopePieChart"></canvas>
+                    </div>
+                </div>
+                <div class="lg:col-span-7 bg-white rounded-2xl border border-emerald-100 p-5 shadow-sm">
+                    <h3 class="text-sm font-bold text-emerald-950 mb-3">各組織邊界據點排放量比較 (tCO2e)</h3>
+                    <div class="relative h-60 w-full">
+                        <canvas id="siteBarChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 1. 組織邊界據點管理 -->
+            <div class="bg-white rounded-2xl border border-emerald-100 p-5 shadow-sm space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h3 class="text-base font-bold text-emerald-950 flex items-center gap-2">
+                            <i class="fa-solid fa-building text-emerald-600"></i>
+                            組織邊界據點管理
+                        </h3>
+                        <p class="text-xs text-slate-500">新增或刪除廠區／辦公室據點，下方「排放源鑑別清冊」會即時同步下拉選單</p>
+                    </div>
+                </div>
+
+                <!-- 新增據點表單 -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 p-3.5 rounded-xl bg-emerald-50/60 border border-emerald-100">
+                    <input id="siteNameInput" type="text" placeholder="據點名稱（如：高雄二廠）" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:ring-2 focus:ring-emerald-500 outline-none">
+                    <select id="siteTypeInput" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:ring-2 focus:ring-emerald-500 outline-none">
+                        <option value="總部/辦公室">總部 / 辦公室</option>
+                        <option value="製造廠區">製造廠區</option>
+                        <option value="研發中心">研發中心</option>
+                        <option value="倉儲/物流">倉儲 / 物流中心</option>
+                    </select>
+                    <input id="siteRegionInput" type="text" placeholder="所在地區（如：高雄市）" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:ring-2 focus:ring-emerald-500 outline-none">
+                    <select id="siteControlInput" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:ring-2 focus:ring-emerald-500 outline-none">
+                        <option value="營運控制權 (100%)">營運控制權 (100%)</option>
+                        <option value="財務控制權 (100%)">財務控制權 (100%)</option>
+                        <option value="股權比例 (51%)">股權比例 (51%)</option>
+                    </select>
+                    <button type="button" onclick="addSite()" class="rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold py-2 px-4 transition cursor-pointer">
+                        <i class="fa-solid fa-plus mr-1"></i>新增據點
+                    </button>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                                <th class="py-2.5 px-3 font-bold">據點名稱</th>
+                                <th class="py-2.5 px-3 font-bold">類型</th>
+                                <th class="py-2.5 px-3 font-bold">所在地區</th>
+                                <th class="py-2.5 px-3 font-bold">控制權方式</th>
+                                <th class="py-2.5 px-3 font-bold text-right">累計排放量 (tCO2e)</th>
+                                <th class="py-2.5 px-3 font-bold text-center">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="sitesTableBody" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 2. 排放源鑑別清冊管理 -->
+            <div class="bg-white rounded-2xl border border-emerald-100 p-5 shadow-sm space-y-4">
+                <div>
+                    <h3 class="text-base font-bold text-emerald-950 flex items-center gap-2">
+                        <i class="fa-solid fa-smog text-emerald-600"></i>
+                        排放源鑑別清冊（連動據點與台灣排放係數）
+                    </h3>
+                    <p class="text-xs text-slate-500">自動套用台灣常見排放係數（例：電力 0.494 kgCO2e/度、天然氣 1.879 kgCO2e/m³、柴油 2.606 kgCO2e/L）</p>
+                </div>
+
+                <!-- 新增排放源表單 -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                    <select id="emSiteSelect" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:ring-2 focus:ring-emerald-500 outline-none"></select>
+                    <select id="emScopeSelect" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:ring-2 focus:ring-emerald-500 outline-none">
+                        <option value="1">範疇一：直接排放</option>
+                        <option value="2">範疇二：能源間接</option>
+                        <option value="3">範疇三：其他間接</option>
+                    </select>
+                    <select id="emCategorySelect" onchange="updateUnitHint()" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:ring-2 focus:ring-emerald-500 outline-none">
+                        <option value="elec">外購電力 (度/kWh)</option>
+                        <option value="ng">天然氣 (m³)</option>
+                        <option value="diesel">柴油 (公升/L)</option>
+                        <option value="gasoline">汽油 (公升/L)</option>
+                        <option value="refrigerant">冷媒逸散 (kg)</option>
+                        <option value="travel">員工差旅 (人公里)</option>
+                        <option value="freight">上下游運輸 (噸公里)</option>
+                    </select>
+                    <input id="emActivityInput" type="number" min="0" step="any" placeholder="活動數據數值" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:ring-2 focus:ring-emerald-500 outline-none">
+                    <input id="emNoteInput" type="text" placeholder="設備/來源備註（選填）" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:ring-2 focus:ring-emerald-500 outline-none">
+                    <button type="button" onclick="addEmissionSource()" class="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold py-2 px-4 transition cursor-pointer">
+                        <i class="fa-solid fa-plus mr-1"></i>加入清冊
+                    </button>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                                <th class="py-2.5 px-3 font-bold">所屬據點</th>
+                                <th class="py-2.5 px-3 font-bold">範疇</th>
+                                <th class="py-2.5 px-3 font-bold">排放源類別</th>
+                                <th class="py-2.5 px-3 font-bold">活動數據</th>
+                                <th class="py-2.5 px-3 font-bold">排放係數</th>
+                                <th class="py-2.5 px-3 font-bold text-right">排放量 (tCO2e)</th>
+                                <th class="py-2.5 px-3 font-bold">備註</th>
+                                <th class="py-2.5 px-3 font-bold text-center">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="emissionsTableBody" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==========================================================
+             頁籤三：碳費試算與減碳 ROI
+        =========================================================== -->
+        <section id="tab-fee" class="tab-panel space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <!-- 左側：環境部碳費試算引擎 -->
+                <div class="lg:col-span-6 bg-white rounded-2xl border border-emerald-100 p-5 sm:p-6 shadow-sm space-y-5">
+                    <div>
+                        <h2 class="text-base font-bold text-emerald-950 flex items-center gap-2">
+                            <i class="fa-solid fa-calculator text-emerald-600"></i>
+                            台灣環境部碳費試算引擎
+                        </h2>
+                        <p class="text-xs text-slate-500 mt-0.5">自動連動「邊界與排放源」之範疇一＋範疇二總排放量，亦可手動微調測試情境</p>
+                    </div>
+
+                    <div class="space-y-4">
+                        <div class="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 flex items-center justify-between">
+                            <div>
+                                <span class="text-xs font-semibold text-emerald-900">連動排放量（Scope 1 + Scope 2）</span>
+                                <p id="feeLinkedHint" class="text-[11px] text-emerald-700 mt-0.5">目前自動讀取自「邊界據點與排放源鑑別」</p>
+                            </div>
+                            <button type="button" onclick="syncFeeEmission()" class="px-2.5 py-1.5 rounded-lg bg-white border border-emerald-300 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 cursor-pointer">
+                                <i class="fa-solid fa-rotate mr-1"></i>重抓連動
+                            </button>
+                        </div>
+
+                        <div>
+                            <label for="feeEmissionInput" class="block text-xs font-bold text-slate-700 mb-1">計費基準排放量 (tCO2e / 年)</label>
+                            <input id="feeEmissionInput" type="number" min="0" step="1" oninput="calcCarbonFee()" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-bold text-emerald-950 focus:ring-2 focus:ring-emerald-500 outline-none">
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-2">選擇碳費費率方案（NT$ / tCO2e）</label>
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                                <label class="cursor-pointer">
+                                    <input type="radio" name="feeRate" value="300" checked onchange="calcCarbonFee()" class="peer hidden">
+                                    <div class="p-3 rounded-xl border border-slate-200 peer-checked:border-emerald-600 peer-checked:bg-emerald-50 transition">
+                                        <p class="font-bold text-slate-800">一般費率</p>
+                                        <p class="text-lg font-black text-emerald-800 mt-0.5">$300</p>
+                                    </div>
+                                </label>
+                                <label class="cursor-pointer">
+                                    <input type="radio" name="feeRate" value="100" onchange="calcCarbonFee()" class="peer hidden">
+                                    <div class="p-3 rounded-xl border border-slate-200 peer-checked:border-emerald-600 peer-checked:bg-emerald-50 transition">
+                                        <p class="font-bold text-slate-800">優惠費率 B</p>
+                                        <p class="text-lg font-black text-teal-700 mt-0.5">$100</p>
+                                    </div>
+                                </label>
+                                <label class="cursor-pointer">
+                                    <input type="radio" name="feeRate" value="50" onchange="calcCarbonFee()" class="peer hidden">
+                                    <div class="p-3 rounded-xl border border-slate-200 peer-checked:border-emerald-600 peer-checked:bg-emerald-50 transition">
+                                        <p class="font-bold text-slate-800">優惠費率 A</p>
+                                        <p class="text-lg font-black text-emerald-600 mt-0.5">$50</p>
+                                    </div>
+                                </label>
+                            </div>
+                        </div>
+
+                        <label class="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
+                            <input id="feeOffsetCheck" type="checkbox" onchange="calcCarbonFee()" class="mt-0.5 accent-emerald-600 w-4 h-4">
+                            <div class="text-xs">
+                                <span class="font-bold text-slate-800">勾選自主減量計畫抵換額度（最高折抵 10%）</span>
+                                <p class="text-slate-500 mt-0.5">採用國內減量額度或高效率減碳專案進行課徵抵換試算。</p>
+                            </div>
+                        </label>
+                    </div>
+
+                    <div class="p-5 rounded-2xl bg-emerald-950 text-white space-y-2">
+                        <div class="flex items-center justify-between text-xs text-emerald-300">
+                            <span>年度預估碳費支出</span>
+                            <span id="feeFormulaHint">0 tCO2e × $300</span>
+                        </div>
+                        <p id="feeResultAmount" class="text-3xl font-black text-amber-300">NT$ 0</p>
+                        <p id="feeSavingsHint" class="text-xs text-emerald-200/80"></p>
+                    </div>
+                </div>
+
+                <!-- 右側：減碳投資 ROI 模擬器 -->
+                <div class="lg:col-span-6 bg-white rounded-2xl border border-emerald-100 p-5 sm:p-6 shadow-sm space-y-5">
+                    <div>
+                        <h2 class="text-base font-bold text-emerald-950 flex items-center gap-2">
+                            <i class="fa-solid fa-seedling text-emerald-600"></i>
+                            減碳投資 ROI 模擬器
+                        </h2>
+                        <p class="text-xs text-slate-500 mt-0.5">模擬投資節能設備、太陽光電或綠電採購後，每年節省的碳費與電費及回本年限</p>
+                    </div>
+
+                    <div class="space-y-5">
+                        <div>
+                            <div class="flex justify-between text-xs mb-1.5">
+                                <label class="font-bold text-slate-700">節能設備 / 綠電投資金額（新台幣萬元）</label>
+                                <span id="roiInvestLabel" class="font-black text-emerald-800">500 萬元</span>
+                            </div>
+                            <input id="roiInvestSlider" type="range" min="50" max="5000" step="50" value="500" oninput="calcROI()" class="w-full accent-emerald-600 cursor-pointer">
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between text-xs mb-1.5">
+                                <label class="font-bold text-slate-700">預估減碳比例（針對 Scope 1+2）</label>
+                                <span id="roiReduceLabel" class="font-black text-emerald-800">20%</span>
+                            </div>
+                            <input id="roiReduceSlider" type="range" min="5" max="60" step="1" value="20" oninput="calcROI()" class="w-full accent-emerald-600 cursor-pointer">
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between text-xs mb-1.5">
+                                <label class="font-bold text-slate-700">預估平均工業電價（NT$ / 度）</label>
+                                <span id="roiElecPriceLabel" class="font-black text-emerald-800">3.8 元</span>
+                            </div>
+                            <input id="roiElecPriceSlider" type="range" min="2.5" max="6.0" step="0.1" value="3.8" oninput="calcROI()" class="w-full accent-emerald-600 cursor-pointer">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3 pt-2">
+                        <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200">
+                            <p class="text-[11px] font-semibold text-emerald-800">每年減少碳排放</p>
+                            <p id="roiReducedTon" class="text-xl font-black text-emerald-950 mt-1">0 tCO2e</p>
+                        </div>
+                        <div class="p-4 rounded-xl bg-teal-50 border border-teal-200">
+                            <p class="text-[11px] font-semibold text-teal-800">每年省下碳費</p>
+                            <p id="roiSavedFee" class="text-xl font-black text-teal-950 mt-1">NT$ 0</p>
+                        </div>
+                        <div class="p-4 rounded-xl bg-sky-50 border border-sky-200">
+                            <p class="text-[11px] font-semibold text-sky-800">每年省下電費（估算）</p>
+                            <p id="roiSavedElec" class="text-xl font-black text-sky-950 mt-1">NT$ 0</p>
+                        </div>
+                        <div class="p-4 rounded-xl bg-amber-50 border border-amber-200">
+                            <p class="text-[11px] font-semibold text-amber-800">預估回收年限 (Payback)</p>
+                            <p id="roiPayback" class="text-xl font-black text-amber-900 mt-1">0 年</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==========================================================
+             頁籤四：金管會上市櫃合規快篩
+        =========================================================== -->
+        <section id="tab-fsc" class="tab-panel space-y-6">
+            <div class="bg-white rounded-2xl border border-emerald-100 p-5 sm:p-6 shadow-sm space-y-5">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-100">
+                    <div>
+                        <h2 class="text-lg font-bold text-emerald-950 flex items-center gap-2">
+                            <i class="fa-solid fa-gavel text-emerald-600"></i>
+                            金管會上市櫃公司永續路徑圖合規快篩
+                        </h2>
+                        <p class="text-xs text-slate-500 mt-0.5">依據資本額級距與產業屬性，動態生成對應的法定揭露與第三方確信檢核清單</p>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <span class="text-xs font-semibold text-slate-600">合規達成率</span>
+                        <span id="fscScoreBadge" class="text-sm font-black px-3 py-1 rounded-full bg-emerald-100 text-emerald-900">0%</span>
+                    </div>
+                </div>
+
+                <!-- 條件設定 -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label for="fscCapital" class="block text-xs font-bold text-slate-700 mb-1.5">實收資本額級距</label>
+                        <select id="fscCapital" onchange="renderFSCChecklist()" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:ring-2 focus:ring-emerald-500 outline-none cursor-pointer">
+                            <option value="100b">100 億元以上（第一階段先行適用）</option>
+                            <option value="50b">50 億 ～ 100 億元（第二階段適用）</option>
+                            <option value="20b">20 億 ～ 50 億元 / 50 億以下（第三階段適用）</option>
+                        </select>
+                    </div>
+                    <div class="flex items-end">
+                        <label class="w-full flex items-center gap-3 p-2.5 rounded-xl border border-amber-200 bg-amber-50/50 cursor-pointer">
+                            <input id="fscHighCarbon" type="checkbox" onchange="renderFSCChecklist()" class="w-4 h-4 accent-amber-600">
+                            <span class="text-xs sm:text-sm font-semibold text-amber-950">屬於鋼鐵、水泥等高碳排重點產業</span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- 進度條 -->
+                <div>
+                    <div class="flex justify-between text-xs mb-1">
+                        <span id="fscProgressText" class="font-semibold text-slate-600">已完成 0 / 0 項法定合規檢核</span>
+                        <span id="fscDeadlineHint" class="text-emerald-700 font-medium"></span>
+                    </div>
+                    <div class="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
+                        <div id="fscProgressBar" class="bg-emerald-600 h-2.5 rounded-full transition-all duration-300" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <!-- 缺失預警 -->
+                <div id="fscWarningBox" class="hidden p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1"></div>
+
+                <!-- 動態檢核清單 -->
+                <div id="fscListContainer" class="space-y-2.5"></div>
+            </div>
+        </section>
+
+        <!-- ==========================================================
+             頁籤五：供應鏈 Scope 3 與內部碳定價（ICP）
+        =========================================================== -->
+        <section id="tab-supply" class="tab-panel space-y-6">
+            <!-- 1. 供應鏈風險管理表 -->
+            <div class="bg-white rounded-2xl border border-emerald-100 p-5 sm:p-6 shadow-sm space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-base font-bold text-emerald-950 flex items-center gap-2">
+                            <i class="fa-solid fa-truck-fast text-emerald-600"></i>
+                            關鍵供應商 Scope 3 風險管理表
+                        </h2>
+                        <p class="text-xs text-slate-500 mt-0.5">依據碳盤查問卷、ISO 14064-1 證書與產品碳足跡（PCF）準備度，自動評定紅／黃／綠燈風險等級</p>
+                    </div>
+                    <div id="supplyRiskSummary" class="flex items-center gap-2 text-xs font-bold"></div>
+                </div>
+
+                <!-- 新增供應商表單 -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 p-3.5 rounded-xl bg-emerald-50/50 border border-emerald-100">
+                    <input id="supName" type="text" placeholder="供應商名稱" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-emerald-500">
+                    <select id="supCategory" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-emerald-500">
+                        <option value="原物料供應">原物料供應</option>
+                        <option value="零組件加工">零組件加工</option>
+                        <option value="包材與耗材">包材與耗材</option>
+                        <option value="運輸物流">運輸物流</option>
+                    </select>
+                    <select id="supSurvey" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-emerald-500">
+                        <option value="completed">問卷：已完成</option>
+                        <option value="progress">問卷：填寫中</option>
+                        <option value="none">問卷：未填寫</option>
+                    </select>
+                    <select id="supIso" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-emerald-500">
+                        <option value="yes">ISO 14064-1：已取得</option>
+                        <option value="no">ISO 14064-1：未取得</option>
+                    </select>
+                    <select id="supPcf" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-emerald-500">
+                        <option value="ready">PCF：已完成</option>
+                        <option value="planning">PCF：規劃中</option>
+                        <option value="none">PCF：無數據</option>
+                    </select>
+                    <button type="button" onclick="addSupplier()" class="rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold py-2 px-4 transition cursor-pointer">
+                        <i class="fa-solid fa-plus mr-1"></i>新增供應商
+                    </button>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                                <th class="py-2.5 px-3 font-bold">供應商名稱</th>
+                                <th class="py-2.5 px-3 font-bold">供應類別</th>
+                                <th class="py-2.5 px-3 font-bold">碳盤查問卷</th>
+                                <th class="py-2.5 px-3 font-bold">ISO 14064-1 證書</th>
+                                <th class="py-2.5 px-3 font-bold">產品碳足跡 (PCF)</th>
+                                <th class="py-2.5 px-3 font-bold text-center">風險燈號</th>
+                                <th class="py-2.5 px-3 font-bold text-center">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="suppliersTableBody" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 2. 內部碳定價（ICP）與部門排放配額 -->
+            <div class="bg-white rounded-2xl border border-emerald-100 p-5 sm:p-6 shadow-sm space-y-5">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div>
+                        <h2 class="text-base font-bold text-emerald-950 flex items-center gap-2">
+                            <i class="fa-solid fa-sitemap text-emerald-600"></i>
+                            內部碳定價（ICP）與部門排放配額
+                        </h2>
+                        <p class="text-xs text-slate-500 mt-0.5">連動「邊界據點與排放源」之總排放量，以影子碳價拆解各部門年度內部碳成本負擔</p>
+                    </div>
+                    <div class="flex items-center gap-2 bg-emerald-50 border border-emerald-200 px-3.5 py-2 rounded-xl">
+                        <label for="icpPriceInput" class="text-xs font-bold text-emerald-900 whitespace-nowrap">影子碳價 (NT$/tCO2e)：</label>
+                        <input id="icpPriceInput" type="number" min="0" step="100" value="1000" oninput="renderICP()" class="w-24 rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-sm font-black text-emerald-900 text-right outline-none">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+                    <div class="lg:col-span-7 overflow-x-auto">
+                        <table class="w-full text-left text-xs border-collapse">
+                            <thead>
+                                <tr class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                                    <th class="py-2.5 px-3 font-bold">部門單位</th>
+                                    <th class="py-2.5 px-3 font-bold text-center">排放配額比例 (%)</th>
+                                    <th class="py-2.5 px-3 font-bold text-right">分攤排放量 (tCO2e)</th>
+                                    <th class="py-2.5 px-3 font-bold text-right">內部碳成本負擔 (NT$)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="icpTableBody" class="divide-y divide-slate-100"></tbody>
+                            <tfoot>
+                                <tr class="bg-emerald-50 font-bold text-emerald-950 border-t border-emerald-200">
+                                    <td class="py-2.5 px-3">合計</td>
+                                    <td id="icpPctTotal" class="py-2.5 px-3 text-center">100%</td>
+                                    <td id="icpTonTotal" class="py-2.5 px-3 text-right">0</td>
+                                    <td id="icpCostTotal" class="py-2.5 px-3 text-right">NT$ 0</td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                    <div class="lg:col-span-5">
+                        <div class="relative h-56 w-full">
+                            <canvas id="icpChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- 頁尾 -->
+    <footer class="bg-white border-t border-emerald-100 mt-10">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+            <p>© 2026 臺灣永續發展目標（T-SDGs）碳盤查與企業永續治理平台</p>
+            <p>所有文件解析、排放計算與治理評估皆於瀏覽器本地端執行</p>
+        </div>
+    </footer>
+
+    <!-- Toast 提示框 -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 hidden transition-all duration-300 translate-y-3 opacity-0">
+        <div class="flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-xl bg-emerald-950 text-white border border-emerald-700 text-sm font-medium max-w-sm">
+            <i id="toastIcon" class="fa-solid fa-circle-check text-emerald-400"></i>
+            <span id="toastMsg"></span>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================================
+        // 共用工具與 Toast
+        // ==========================================================
+        let toastTimer = null;
+        function showToast(msg, type = 'success') {
+            const el = document.getElementById('toast');
+            const icon = document.getElementById('toastIcon');
+            document.getElementById('toastMsg').textContent = msg;
+            icon.className = type === 'warning'
+                ? 'fa-solid fa-triangle-exclamation text-amber-400'
+                : type === 'error'
+                ? 'fa-solid fa-circle-xmark text-red-400'
+                : 'fa-solid fa-circle-check text-emerald-400';
+            el.classList.remove('hidden');
+            requestAnimationFrame(() => el.classList.remove('translate-y-3', 'opacity-0'));
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                el.classList.add('translate-y-3', 'opacity-0');
+                setTimeout(() => el.classList.add('hidden'), 300);
+            }, 2800);
+        }
+
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+            document.getElementById(tabId).classList.add('active');
+
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                const isActive = btn.dataset.tab === tabId;
+                btn.className = isActive
+                    ? 'tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-2 bg-emerald-600 text-white shadow-sm cursor-pointer'
+                    : 'tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-2 text-emerald-100 hover:bg-emerald-800 cursor-pointer';
+            });
+
+            if (tabId === 'tab-boundary') renderBoundaryCharts();
+            if (tabId === 'tab-supply') renderICP();
+        }
+
+        function fmtNum(n, digits = 2) {
+            return Number(n).toLocaleString('zh-TW', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+        }
+
+        // ==========================================================
+        // 頁籤一：T-SDGs 18 項目標資料與報告書比對
+        // ==========================================================
+        const T_SDGS = [
+            { id: 1, name: "強化弱勢群體社會經濟安全照顧", kw: ["弱勢", "貧窮", "社會安全", "急難救助", "偏鄉", "公益捐贈"], gri: "GRI 203", tcfd: "—", color: "#e5243b", tip: "補充弱勢扶助金額或急難救助方案量化成果。" },
+            { id: 2, name: "確保糧食安全與永續農業", kw: ["糧食", "飢餓", "永續農業", "有機", "在地採購", "食物銀行", "剩食"], gri: "GRI 203", tcfd: "—", color: "#dda63a", tip: "揭露在地食材採購比例或剩食捐贈計畫。" },
+            { id: 3, name: "確保各年齡層健康生活與福祉", kw: ["健康", "職安", "職場安全", "零災害", "健檢", "ISO 45001", "職災", "福祉"], gri: "GRI 403", tcfd: "—", color: "#4c9f38", tip: "納入 ISO 45001 認證與職災頻率數據。" },
+            { id: 4, name: "確保高品質教育與終身學習", kw: ["教育", "培訓", "訓練時數", "終身學習", "產學合作", "獎學金", "人才培育"], gri: "GRI 404", tcfd: "—", color: "#c5192d", tip: "量化年度平均教育訓練時數與進修補助。" },
+            { id: 5, name: "實現性別平等與女性賦權", kw: ["性別平等", "女性主管", "性平", "多元共融", "DEI", "同工同酬", "育嬰留停"], gri: "GRI 405", tcfd: "—", color: "#ff3a21", tip: "揭露女性主管比例與男女薪酬平等指標。" },
+            { id: 6, name: "確保環境品質與水資源永續管理", kw: ["水資源", "用水", "廢水", "回收水", "雨水回收", "節水", "放流水"], gri: "GRI 303", tcfd: "風險管理", color: "#26bde2", tip: "建立年度取水量、製程水回收率(%)與水質數據。" },
+            { id: 7, name: "確保可負擔且永續的現代能源", kw: ["再生能源", "綠電", "太陽能", "光電", "風電", "RE100", "節能", "T-REC", "能源效率"], gri: "GRI 302", tcfd: "策略/指標", color: "#fcc30b", tip: "揭露再生能源占比(%)與節電量(kWh)。" },
+            { id: 8, name: "促進永續經濟成長與優質就業", kw: ["經濟成長", "勞動權益", "人權", "就業", "薪資", "流動率", "營收"], gri: "GRI 201/401", tcfd: "—", color: "#a21942", tip: "揭露員工流動率、勞動人權盡職調查。" },
+            { id: 9, name: "建構具韌性且永續的運輸與創新", kw: ["電動車", "EV", "低碳運輸", "充電樁", "大眾運輸", "研發創新", "低碳技術"], gri: "GRI 203", tcfd: "策略", color: "#fd6925", tip: "揭露公務車電動化比例與綠色研發投入。" },
+            { id: 10, name: "減少國內及國家間不平等", kw: ["不平等", "普惠金融", "身心障礙", "原住民", "移工", "反歧視"], gri: "GRI 405/406", tcfd: "—", color: "#dd1367", tip: "揭露身障/原住民進用比例與申訴管道。" },
+            { id: 11, name: "建構具包容安全與韌性的城鄉", kw: ["綠建築", "EEWH", "LEED", "社區", "防災", "韌性", "地方創生"], gri: "GRI 203", tcfd: "風險管理", color: "#fd9d24", tip: "補充綠建築認證與社區防災合作。" },
+            { id: 12, name: "促進綠色經濟與永續消費生產", kw: ["循環經濟", "廢棄物", "回收率", "回收", "減量", "包裝減量", "綠色採購"], gri: "GRI 306", tcfd: "策略", color: "#bf8b2e", tip: "分類揭露廢棄物回收率(%)與綠色採購金額。" },
+            { id: 13, name: "完備減緩調適行動因應氣候變遷", kw: ["碳排放", "碳盤查", "溫室氣體", "範疇一", "範疇二", "範疇三", "Scope 1", "Scope 2", "Scope 3", "ISO 14064", "淨零", "減碳", "TCFD", "SBTi", "IFRS", "tCO2e"], gri: "GRI 305", tcfd: "核心治理/指標", color: "#3f7e44", tip: "揭露範疇一二三排放量(tCO2e)、基準年與淨零目標。" },
+            { id: 14, name: "保育及永續利用海洋生態系", kw: ["海洋", "淨灘", "塑膠", "微塑膠", "珊瑚", "海廢", "藍碳"], gri: "GRI 304", tcfd: "—", color: "#0a97d9", tip: "補充企業淨灘成果與海廢再利用數據。" },
+            { id: 15, name: "保育及永續利用陸域生態系", kw: ["生物多樣性", "造林", "植樹", "棲地", "森林", "TNFD", "碳匯"], gri: "GRI 304", tcfd: "—", color: "#56c02b", tip: "參考 TNFD 架構揭露生物多樣性與造林面積。" },
+            { id: 16, name: "促進和平多元與具公信力體系", kw: ["公司治理", "誠信經營", "反貪腐", "法遵", "資安", "ISO 27001", "吹哨者", "董事會"], gri: "GRI 205/418", tcfd: "治理", color: "#00689d", tip: "強化董事會氣候治理與反貪腐培訓率。" },
+            { id: 17, name: "建立多元夥伴關係協力促進永續", kw: ["夥伴關係", "供應鏈", "利害關係人", "議合", "倡議", "AA1000"], gri: "GRI 2-29", tcfd: "—", color: "#19486a", tip: "詳述關鍵供應商 ESG 評鑑比例(%)。" },
+            { id: 18, name: "逐步達成非核家園目標（臺灣特有）", kw: ["非核家園", "環境基本法", "無核", "核能", "核電", "能源轉型", "低碳電力"], gri: "臺灣自訂指標", tcfd: "策略", color: "#065f46", tip: "補充透過儲能、節能與綠電採購支持能源轉型。" }
+        ];
+
+        const QUANT_REGEX = /(\d+(?:[.,]\d+)?\s*(?:%|％|tCO2e|CO2e|公噸|噸|kWh|MWh|GWh|MW|度|小時|人次|萬元|億元|元))/gi;
+
+        const SAMPLE_ESG = `[第 1 頁] 本公司永續報告書依循 GRI 準則、TCFD 氣候財務揭露與 IFRS S2 架構編製，完成營運據點 ISO 14064-1 溫室氣體盤查並取得第三方查證有限保證聲明書。
+
+[第 2 頁] 氣候變遷與溫室氣體減量：設定 2020 年為基準年，範疇一（Scope 1）直接排放 1,240 tCO2e、範疇二（Scope 2）外購電力間接排放 8,520 tCO2e、範疇三（Scope 3）上下游運輸與員工差旅 14,300 tCO2e，較基準年減量 28%。承諾加入 SBTi 並於 2050 年達成淨零排放。
+
+[第 3 頁] 能源轉型與非核家園：配合國家「非核家園」能源轉型政策，廠區建置太陽光電 2.5 MW，再生能源綠電占比達 42%，年度節電 320 萬 kWh，並採購 T-REC 再生能源憑證，朝 RE100 目標邁進。
+
+[第 4 頁] 水資源與循環經濟：導入雨水回收與製程回收水系統，水資源回收率達 86%；廢棄物資源化回收率達 91%，並落實綠色採購與包裝減量。逐步汰換公務車為電動車（EV）並增設充電樁。
+
+[第 5 頁] 職安、教育與治理：通過 ISO 45001 認證達成零職災，平均教育訓練時數 42 小時/人，女性主管比例 38%，落實多元共融（DEI）與身心障礙進用。董事會定期監督誠信經營、反貪腐與 ISO 27001 資訊安全，完成 85% 關鍵供應商 ESG 議合評鑑，並投入淨灘減塑與植樹造林專案。`;
+
+        const SAMPLE_IRRELEVANT = `【老街炭烤風味館 — 秋季全新菜單】
+歡迎光臨老街炭烤風味館！我們提供道地串燒與台式熱炒，是下班聚餐首選。
+1. 秘製醬烤雞腿肉串 NT$ 65 / 串
+2. 明太子起司豬五花 NT$ 75 / 串
+3. 蔥鹽牛肋條 NT$ 90 / 串
+4. 剝皮辣椒雞湯鍋 NT$ 380
+活動期間生啤酒買二送一！營業時間：週二至週日 17:30 - 00:30。`;
+
+        let reportResults = null;
+        let sdgChartInst = null;
+
+        function updateReportCharCount() {
+            document.getElementById('reportCharCount').textContent = `${document.getElementById('reportText').value.length.toLocaleString()} 字元`;
+        }
+
+        const dropZone = document.getElementById('dropZone');
+        dropZone.addEventListener('click', () => document.getElementById('fileInput').click());
+        dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('drop-zone-active'); });
+        ['dragleave', 'drop'].forEach(ev => dropZone.addEventListener(ev, () => dropZone.classList.remove('drop-zone-active')));
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            if (e.dataTransfer.files.length) parseReportFile(e.dataTransfer.files[0]);
+        });
+
+        function handleFileSelect(e) {
+            if (e.target.files.length) parseReportFile(e.target.files[0]);
+        }
+
+        async function parseReportFile(file) {
+            const ext = file.name.split('.').pop().toLowerCase();
+            if (!['pdf', 'txt', 'md', 'csv'].includes(ext)) {
+                showToast('僅支援 PDF、TXT、MD、CSV 格式。', 'error');
+                return;
+            }
+            const status = document.getElementById('fileStatus');
+            const prog = document.getElementById('pdfProgress');
+            const bar = document.getElementById('pdfProgressBar');
+            status.textContent = `解析中：${file.name}...`;
+            status.classList.remove('hidden');
+
+            try {
+                if (ext === 'pdf') {
+                    prog.classList.remove('hidden');
+                    bar.style.width = '5%';
+                    const buf = await file.arrayBuffer();
+                    const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+                    const maxP = Math.min(pdf.numPages, 60);
+                    let full = '';
+                    for (let i = 1; i <= maxP; i++) {
+                        const page = await pdf.getPage(i);
+                        const tc = await page.getTextContent();
+                        full += `[第 ${i} 頁] ` + tc.items.map(s => s.str).join(' ') + '\n';
+                        bar.style.width = `${Math.round((i / maxP) * 100)}%`;
+                    }
+                    document.getElementById('reportText').value = full.trim();
+                    status.textContent = `已完成解析：${file.name}（${maxP} 頁）`;
+                    setTimeout(() => prog.classList.add('hidden'), 1000);
+                } else {
+                    document.getElementById('reportText').value = await file.text();
+                    status.textContent = `已載入：${file.name}`;
+                }
+                updateReportCharCount();
+                showToast(`已成功載入 ${file.name}`);
+            } catch (err) {
+                status.textContent = '解析失敗，請改用貼上文字。';
+                prog.classList.add('hidden');
+                showToast('檔案解析發生錯誤。', 'error');
+            }
+        }
+
+        function loadSample(type) {
+            if (type === 'esg') {
+                document.getElementById('reportText').value = SAMPLE_ESG;
+                document.getElementById('fileStatus').textContent = '已載入範例：企業永續報告書';
+            } else {
+                document.getElementById('reportText').value = SAMPLE_IRRELEVANT;
+                document.getElementById('fileStatus').textContent = '已載入範例：無關報告（餐廳菜單）';
+            }
+            document.getElementById('fileStatus').classList.remove('hidden');
+            updateReportCharCount();
+            runReportAnalysis();
+        }
+
+        function clearReport() {
+            document.getElementById('reportText').value = '';
+            document.getElementById('fileStatus').classList.add('hidden');
+            document.getElementById('relevanceBanner').classList.add('hidden');
+            document.getElementById('reportDashboard').classList.add('hidden');
+            updateReportCharCount();
+            reportResults = null;
+        }
+
+        function runReportAnalysis() {
+            const text = document.getElementById('reportText').value.trim();
+            if (text.length < 15) {
+                showToast('請先上傳檔案或貼上至少 15 個字元的報告內容。', 'warning');
+                return;
+            }
+            const lower = text.toLowerCase();
+            const segments = text.split(/(?<=[。！？\n])/).map(s => s.trim()).filter(s => s.length > 4);
+            let totalKw = 0, scoreSum = 0, covered = 0, lv3 = 0;
+
+            const goals = T_SDGS.map(g => {
+                const matchedKw = g.kw.filter(k => lower.includes(k.toLowerCase()));
+                totalKw += matchedKw.length;
+                const evidence = [];
+                let hasNum = false;
+                for (const seg of segments) {
+                    const hits = g.kw.filter(k => seg.toLowerCase().includes(k.toLowerCase()));
+                    if (hits.length > 0) {
+                        const nums = seg.match(QUANT_REGEX);
+                        if (nums && nums.length > 0) hasNum = true;
+                        if (evidence.length < 3) evidence.push({ text: seg, hits });
+                    }
+                }
+                let level = 0, score = 0, label = 'Lv.0 未提及';
+                if (matchedKw.length === 0) { level = 0; score = 0; label = 'Lv.0 未提及'; }
+                else if (!hasNum && matchedKw.length === 1) { level = 1; score = 30; label = 'Lv.1 政策宣示'; covered++; }
+                else if (!hasNum) { level = 2; score = 60; label = 'Lv.2 行動方案'; covered++; }
+                else { level = 3; score = Math.min(100, 75 + matchedKw.length * 6); label = 'Lv.3 量化實績'; covered++; lv3++; }
+                scoreSum += score;
+                return { ...g, matchedKw, level, score, label, evidence };
+            });
+
+            const relScore = Math.min(100, Math.round((totalKw / 14) * 100));
+            const avgScore = Math.round(scoreSum / T_SDGS.length);
+            reportResults = { relScore, avgScore, covered, lv3, goals, snippet: text.replace(/\s+/g, ' ').slice(0, 110) };
+
+            const banner = document.getElementById('relevanceBanner');
+            banner.classList.remove('hidden', 'bg-emerald-50', 'border-emerald-300', 'bg-amber-50', 'border-amber-300');
+            if (relScore < 20) {
+                banner.classList.add('bg-amber-50', 'border-amber-300');
+                banner.innerHTML = `<div class="flex items-start gap-3"><i class="fa-solid fa-triangle-exclamation text-amber-500 text-xl mt-0.5"></i><div><h3 class="text-sm font-bold text-amber-900">⚠️ 主題關聯度過低（僅 ${relScore}%）：這可能是一份與碳盤查／永續發展無關的報告</h3><p class="text-xs text-amber-800 mt-1">摘要：「${reportResults.snippet}...」</p></div></div>`;
+                showToast('偵測到此報告主題關聯度過低！', 'warning');
+            } else {
+                banner.classList.add('bg-emerald-50', 'border-emerald-300');
+                banner.innerHTML = `<div class="flex items-start gap-3"><i class="fa-solid fa-circle-check text-emerald-600 text-xl mt-0.5"></i><div><h3 class="text-sm font-bold text-emerald-950">確認為永續／碳盤查相關報告（主題關聯度 ${relScore}%）</h3><p class="text-xs text-emerald-800 mt-0.5">已完成臺灣 18 項 T-SDGs 核心目標比對與防漂綠成熟度評分。</p></div></div>`;
+                showToast(`報告書比對完成！平均得分 ${avgScore} 分。`);
+            }
+
+            document.getElementById('reportDashboard').classList.remove('hidden');
+            document.getElementById('kpiRelevance').textContent = `${relScore}%`;
+            const bar = document.getElementById('kpiRelevanceBar');
+            bar.style.width = `${relScore}%`;
+            bar.className = `h-1.5 rounded-full transition-all duration-500 ${relScore >= 20 ? 'bg-emerald-500' : 'bg-amber-500'}`;
+            document.getElementById('kpiAvgScore').textContent = `${avgScore} 分`;
+            document.getElementById('kpiCovered').textContent = `${covered} / 18`;
+            document.getElementById('kpiLv3').textContent = `${lv3} / 18`;
+
+            renderSdgChart();
+            renderSdgCards();
+        }
+
+        function renderSdgChart() {
+            const ctx = document.getElementById('sdgBarChart').getContext('2d');
+            if (sdgChartInst) sdgChartInst.destroy();
+            sdgChartInst = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: reportResults.goals.map(g => `目標 ${g.id}`),
+                    datasets: [{
+                        label: '得分',
+                        data: reportResults.goals.map(g => g.score),
+                        backgroundColor: reportResults.goals.map(g => g.level === 3 ? '#059669' : g.level === 2 ? '#0ea5e9' : g.level === 1 ? '#fbbf24' : '#e2e8f0'),
+                        borderRadius: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                title: (items) => { const g = reportResults.goals[items[0].dataIndex]; return `目標 ${g.id}：${g.name}`; },
+                                label: (item) => ` 得分：${item.raw} 分 (${reportResults.goals[item.dataIndex].label})`
+                            }
+                        }
+                    },
+                    scales: { y: { beginAtZero: true, max: 100 } }
+                }
+            });
+        }
+
+        function highlightText(str, hits) {
+            let safe = str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            hits.forEach(h => {
+                const esc = h.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                safe = safe.replace(new RegExp(esc, 'gi'), m => `<span class="hl-kw">${m}</span>`);
+            });
+            return safe.replace(QUANT_REGEX, m => `<span class="hl-num">${m}</span>`);
+        }
+
+        function renderSdgCards() {
+            if (!reportResults) return;
+            const filter = document.getElementById('sdgFilter').value;
+            const badge = [
+                'bg-slate-100 text-slate-500 border-slate-200',
+                'bg-amber-100 text-amber-800 border-amber-200',
+                'bg-sky-100 text-sky-800 border-sky-200',
+                'bg-emerald-100 text-emerald-900 border-emerald-200'
+            ];
+            const list = reportResults.goals.filter(g => {
+                if (filter === 'lv3') return g.level === 3;
+                if (filter === 'lv12') return g.level === 1 || g.level === 2;
+                if (filter === 'lv0') return g.level === 0;
+                return true;
+            });
+            document.getElementById('sdgCardsContainer').innerHTML = list.map(g => {
+                const evHtml = g.evidence.length
+                    ? g.evidence.map(e => `<div class="p-2.5 rounded-xl bg-white border border-emerald-100 text-xs text-slate-700 leading-relaxed">${highlightText(e.text, e.hits)}</div>`).join('')
+                    : `<p class="text-xs text-slate-400 italic">未在報告中偵測到相關原文證據。</p>`;
+                return `<div class="accordion-item rounded-xl border border-slate-200 bg-white overflow-hidden">
+                    <button type="button" onclick="this.closest('.accordion-item').classList.toggle('active')" class="w-full px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-left cursor-pointer hover:bg-emerald-50/30">
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-7 h-7 rounded-lg text-white text-xs font-black flex items-center justify-center shrink-0" style="background:${g.color}">${g.id}</span>
+                            <span class="text-sm font-bold text-slate-800">${g.name}</span>
+                            <span class="text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-600">${g.gri}</span>
+                            <span class="text-[11px] px-2 py-0.5 rounded bg-teal-50 text-teal-700">TCFD: ${g.tcfd}</span>
+                        </div>
+                        <div class="flex items-center gap-2.5">
+                            <span class="px-2 py-0.5 rounded-full text-[11px] font-bold border ${badge[g.level]}">${g.label}</span>
+                            <span class="text-sm font-black text-emerald-950 w-10 text-right">${g.score}分</span>
+                            <i class="fa-solid fa-chevron-down text-slate-400 text-xs accordion-chevron transition-transform"></i>
+                        </div>
+                    </button>
+                    <div class="accordion-content bg-slate-50/70 border-t border-slate-100">
+                        <div class="p-4 space-y-2.5">
+                            <div class="space-y-1.5">${evHtml}</div>
+                            ${g.level < 3 ? `<p class="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2.5"><strong>補強建議：</strong>${g.tip}</p>` : ''}
+                        </div>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function exportCSV() {
+            if (!reportResults) { showToast('請先執行比對分析後再匯出。', 'warning'); return; }
+            const rows = [['目標編號', '核心目標', '成熟度', '得分', 'GRI對照', 'TCFD對照', '命中關鍵字']];
+            reportResults.goals.forEach(g => rows.push([g.id, g.name, g.label, g.score, g.gri, g.tcfd, g.matchedKw.join('、')]));
+            const csv = '\uFEFF' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+            a.download = `T-SDGs_報告書比對_${new Date().toISOString().slice(0, 10)}.csv`;
+            a.click();
+            showToast('已匯出 CSV 報表。');
+        }
+
+        // ==========================================================
+        // 頁籤二：邊界據點與排放源鑑別（ISO 14064-1 連動）
+        // ==========================================================
+        const EMISSION_FACTORS = {
+            elec: { name: '外購電力', unit: '度 (kWh)', factor: 0.494, unitLabel: '0.494 kgCO2e/度' },
+            ng: { name: '天然氣', unit: 'm³', factor: 1.879, unitLabel: '1.879 kgCO2e/m³' },
+            diesel: { name: '柴油', unit: '公升 (L)', factor: 2.606, unitLabel: '2.606 kgCO2e/L' },
+            gasoline: { name: '汽油', unit: '公升 (L)', factor: 2.263, unitLabel: '2.263 kgCO2e/L' },
+            refrigerant: { name: '冷媒逸散 (R-410A)', unit: 'kg', factor: 2088, unitLabel: '2,088 kgCO2e/kg' },
+            travel: { name: '員工差旅', unit: '人公里', factor: 0.14, unitLabel: '0.14 kgCO2e/人公里' },
+            freight: { name: '上下游運輸', unit: '噸公里', factor: 0.131, unitLabel: '0.131 kgCO2e/噸公里' }
+        };
+
+        let sites = [
+            { id: 's1', name: '台北總部', type: '總部/辦公室', region: '台北市', control: '營運控制權 (100%)' },
+            { id: 's2', name: '新竹研發廠', type: '研發中心', region: '新竹市', control: '營運控制權 (100%)' },
+            { id: 's3', name: '台中製造一廠', type: '製造廠區', region: '台中市', control: '營運控制權 (100%)' }
+        ];
+
+        let emissions = [
+            { id: 'e1', siteId: 's1', scope: 2, category: 'elec', activity: 1850000, note: '總部大樓空調與照明用電' },
+            { id: 'e2', siteId: 's2', scope: 2, category: 'elec', activity: 4200000, note: '實驗室與無塵室用電' },
+            { id: 'e3', siteId: 's2', scope: 1, category: 'refrigerant', activity: 45, note: '冰水主機冷媒補充' },
+            { id: 'e4', siteId: 's3', scope: 2, category: 'elec', activity: 11500000, note: '產線主電力消耗' },
+            { id: 'e5', siteId: 's3', scope: 1, category: 'ng', activity: 520000, note: '工業鍋爐天然氣燃燒' },
+            { id: 'e6', siteId: 's3', scope: 1, category: 'diesel', activity: 68000, note: '堆高機與緊急發電機' },
+            { id: 'e7', siteId: 's1', scope: 3, category: 'travel', activity: 1200000, note: '國內外商務差旅' },
+            { id: 'e8', siteId: 's3', scope: 3, category: 'freight', activity: 14500000, note: '原料進貨與成品出貨' }
+        ];
+
+        let scopePieInst = null, siteBarInst = null;
+
+        function calcTons(em) {
+            const ef = EMISSION_FACTORS[em.category];
+            return (Number(em.activity) * ef.factor) / 1000;
+        }
+
+        function getTotals() {
+            let s1 = 0, s2 = 0, s3 = 0;
+            emissions.forEach(em => {
+                const t = calcTons(em);
+                if (em.scope === 1) s1 += t;
+                else if (em.scope === 2) s2 += t;
+                else s3 += t;
+            });
+            return { s1, s2, s3, s12: s1 + s2, all: s1 + s2 + s3 };
+        }
+
+        function syncAllModules() {
+            const totals = getTotals();
+            document.getElementById('headerTotalEmission').textContent = fmtNum(totals.all, 1);
+            document.getElementById('bTotalAll').textContent = fmtNum(totals.all, 1);
+            document.getElementById('bTotalS1').textContent = fmtNum(totals.s1, 1);
+            document.getElementById('bTotalS2').textContent = fmtNum(totals.s2, 1);
+            document.getElementById('bTotalS3').textContent = fmtNum(totals.s3, 1);
+
+            renderSitesTable();
+            renderEmissionsTable();
+            renderBoundaryCharts();
+
+            // 同步至碳費試算與內部碳定價
+            document.getElementById('feeEmissionInput').value = Math.round(totals.s12);
+            calcCarbonFee();
+            calcROI();
+            renderICP();
+        }
+
+        function renderSitesTable() {
+            const sel = document.getElementById('emSiteSelect');
+            sel.innerHTML = sites.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+
+            document.getElementById('sitesTableBody').innerHTML = sites.map(s => {
+                const siteTons = emissions.filter(e => e.siteId === s.id).reduce((sum, e) => sum + calcTons(e), 0);
+                return `<tr class="hover:bg-emerald-50/30">
+                    <td class="py-2.5 px-3 font-bold text-emerald-950">${s.name}</td>
+                    <td class="py-2.5 px-3 text-slate-600">${s.type}</td>
+                    <td class="py-2.5 px-3 text-slate-600">${s.region}</td>
+                    <td class="py-2.5 px-3 text-slate-600">${s.control}</td>
+                    <td class="py-2.5 px-3 text-right font-bold text-emerald-800">${fmtNum(siteTons, 2)}</td>
+                    <td class="py-2.5 px-3 text-center">
+                        <button type="button" onclick="deleteSite('${s.id}')" class="text-slate-400 hover:text-red-600 px-2 py-1 cursor-pointer" title="刪除據點"><i class="fa-solid fa-trash-can"></i></button>
+                    </td>
+                </tr>`;
+            }).join('');
+        }
+
+        function addSite() {
+            const name = document.getElementById('siteNameInput').value.trim();
+            const type = document.getElementById('siteTypeInput').value;
+            const region = document.getElementById('siteRegionInput').value.trim() || '台灣';
+            const control = document.getElementById('siteControlInput').value;
+            if (!name) { showToast('請輸入據點名稱。', 'warning'); return; }
+            sites.push({ id: 's' + Date.now(), name, type, region, control });
+            document.getElementById('siteNameInput').value = '';
+            document.getElementById('siteRegionInput').value = '';
+            syncAllModules();
+            showToast(`已新增邊界據點：${name}`);
+        }
+
+        function deleteSite(id) {
+            if (sites.length <= 1) { showToast('至少需保留一個組織邊界據點。', 'warning'); return; }
+            sites = sites.filter(s => s.id !== id);
+            emissions = emissions.filter(e => e.siteId !== id);
+            syncAllModules();
+            showToast('已刪除據點及其關聯排放源。');
+        }
+
+        function updateUnitHint() {
+            const cat = document.getElementById('emCategorySelect').value;
+            document.getElementById('emActivityInput').placeholder = `數值 (${EMISSION_FACTORS[cat].unit})`;
+        }
+
+        function addEmissionSource() {
+            const siteId = document.getElementById('emSiteSelect').value;
+            const scope = Number(document.getElementById('emScopeSelect').value);
+            const category = document.getElementById('emCategorySelect').value;
+            const activity = parseFloat(document.getElementById('emActivityInput').value);
+            const note = document.getElementById('emNoteInput').value.trim();
+            if (!siteId || isNaN(activity) || activity <= 0) {
+                showToast('請選擇據點並輸入大於 0 的活動數據。', 'warning');
+                return;
+            }
+            emissions.push({ id: 'e' + Date.now(), siteId, scope, category, activity, note });
+            document.getElementById('emActivityInput').value = '';
+            document.getElementById('emNoteInput').value = '';
+            syncAllModules();
+            showToast('已新增排放源並完成即時試算！');
+        }
+
+        function deleteEmission(id) {
+            emissions = emissions.filter(e => e.id !== id);
+            syncAllModules();
+            showToast('已移除該筆排放源。');
+        }
+
+        function renderEmissionsTable() {
+            const scopeBadge = {
+                1: '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 font-bold text-[11px]">範疇一</span>',
+                2: '<span class="px-2 py-0.5 rounded-full bg-teal-100 text-teal-900 font-bold text-[11px]">範疇二</span>',
+                3: '<span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 font-bold text-[11px]">範疇三</span>'
+            };
+            document.getElementById('emissionsTableBody').innerHTML = emissions.map(em => {
+                const site = sites.find(s => s.id === em.siteId);
+                const ef = EMISSION_FACTORS[em.category];
+                const tons = calcTons(em);
+                return `<tr class="hover:bg-slate-50">
+                    <td class="py-2.5 px-3 font-semibold text-slate-800">${site ? site.name : '已刪除'}</td>
+                    <td class="py-2.5 px-3">${scopeBadge[em.scope]}</td>
+                    <td class="py-2.5 px-3 text-slate-700">${ef.name}</td>
+                    <td class="py-2.5 px-3 text-slate-600">${Number(em.activity).toLocaleString()} ${ef.unit}</td>
+                    <td class="py-2.5 px-3 text-slate-500">${ef.unitLabel}</td>
+                    <td class="py-2.5 px-3 text-right font-bold text-emerald-900">${fmtNum(tons, 2)}</td>
+                    <td class="py-2.5 px-3 text-slate-500">${em.note || '—'}</td>
+                    <td class="py-2.5 px-3 text-center">
+                        <button type="button" onclick="deleteEmission('${em.id}')" class="text-slate-400 hover:text-red-600 px-2 py-1 cursor-pointer"><i class="fa-solid fa-trash-can"></i></button>
+                    </td>
+                </tr>`;
+            }).join('');
+        }
+
+        function renderBoundaryCharts() {
+            const t = getTotals();
+            const pieCtx = document.getElementById('scopePieChart').getContext('2d');
+            if (scopePieInst) scopePieInst.destroy();
+            scopePieInst = new Chart(pieCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['範疇一 (直接)', '範疇二 (能源間接)', '範疇三 (其他間接)'],
+                    datasets: [{ data: [t.s1, t.s2, t.s3], backgroundColor: ['#059669', '#0d9488', '#0284c7'], borderWidth: 2, borderColor: '#fff' }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
+            });
+
+            const barCtx = document.getElementById('siteBarChart').getContext('2d');
+            if (siteBarInst) siteBarInst.destroy();
+            const siteData = sites.map(s => emissions.filter(e => e.siteId === s.id).reduce((sum, e) => sum + calcTons(e), 0));
+            siteBarInst = new Chart(barCtx, {
+                type: 'bar',
+                data: {
+                    labels: sites.map(s => s.name),
+                    datasets: [{ label: '排放量 (tCO2e)', data: siteData, backgroundColor: '#10b981', borderRadius: 6 }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+            });
+        }
+
+        // ==========================================================
+        // 頁籤三：碳費試算與減碳 ROI
+        // ==========================================================
+        function syncFeeEmission() {
+            const t = getTotals();
+            document.getElementById('feeEmissionInput').value = Math.round(t.s12);
+            calcCarbonFee();
+            calcROI();
+            showToast('已重新同步邊界據點範疇一＋二總排放量。');
+        }
+
+        function calcCarbonFee() {
+            const tons = Math.max(0, parseFloat(document.getElementById('feeEmissionInput').value) || 0);
+            const rate = parseFloat(document.querySelector('input[name="feeRate"]:checked').value);
+            const hasOffset = document.getElementById('feeOffsetCheck').checked;
+            const billedTons = hasOffset ? tons * 0.9 : tons;
+            const fee = Math.round(billedTons * rate);
+            const baseFee = Math.round(tons * 300);
+
+            document.getElementById('feeFormulaHint').textContent = `${fmtNum(billedTons, 0)} tCO2e × NT$ ${rate}${hasOffset ? '（含 10% 自主減量抵換）' : ''}`;
+            document.getElementById('feeResultAmount').textContent = `NT$ ${fee.toLocaleString()}`;
+            document.getElementById('headerCarbonFee').textContent = `NT$ ${fee.toLocaleString()}`;
+            document.getElementById('feeSavingsHint').textContent = fee < baseFee ? `相較一般費率（NT$ ${baseFee.toLocaleString()}），每年可節省 NT$ ${(baseFee - fee).toLocaleString()}。` : '建議搭配自主減量計畫申請優惠費率，降低財務衝擊。';
+            calcROI();
+        }
+
+        function calcROI() {
+            const investWan = parseFloat(document.getElementById('roiInvestSlider').value);
+            const reducePct = parseFloat(document.getElementById('roiReduceSlider').value);
+            const elecPrice = parseFloat(document.getElementById('roiElecPriceSlider').value);
+            const tons = Math.max(0, parseFloat(document.getElementById('feeEmissionInput').value) || 0);
+            const rate = parseFloat(document.querySelector('input[name="feeRate"]:checked').value);
+
+            document.getElementById('roiInvestLabel').textContent = `${investWan.toLocaleString()} 萬元`;
+            document.getElementById('roiReduceLabel').textContent = `${reducePct}%`;
+            document.getElementById('roiElecPriceLabel').textContent = `${elecPrice.toFixed(1)} 元`;
+
+            const reducedTons = tons * (reducePct / 100);
+            const savedFee = Math.round(reducedTons * rate);
+            // 估算減碳對應之節電量 (1 tCO2e ≈ 2,024 kWh)
+            const savedKwh = reducedTons * (1000 / 0.494);
+            const savedElec = Math.round(savedKwh * elecPrice);
+            const totalSaved = savedFee + savedElec;
+            const investNTD = investWan * 10000;
+            const payback = totalSaved > 0 ? (investNTD / totalSaved).toFixed(1) : '—';
+
+            document.getElementById('roiReducedTon').textContent = `${fmtNum(reducedTons, 1)} tCO2e`;
+            document.getElementById('roiSavedFee').textContent = `NT$ ${savedFee.toLocaleString()}`;
+            document.getElementById('roiSavedElec').textContent = `NT$ ${savedElec.toLocaleString()}`;
+            document.getElementById('roiPayback').textContent = payback === '—' ? '—' : `${payback} 年`;
+        }
+
+        // ==========================================================
+        // 頁籤四：金管會上市櫃合規快篩
+        // ==========================================================
+        const FSC_ITEMS = [
+            { id: 'f1', title: '完成個體公司溫室氣體盤查（範疇一、範疇二）', desc: '依循 ISO 14064-1 或環境部指引完成年度盤查清冊。', requiredFor: ['100b', '50b', '20b', 'high'] },
+            { id: 'f2', title: '擴大至母子公司合併財務報表邊界盤查', desc: '金管會規定最終需將納入合併財報之所有子公司納入盤查邊界。', requiredFor: ['100b', '50b', 'high'] },
+            { id: 'f3', title: '取得第三方獨立機構合理/有限保證確信', desc: '委託合格查驗機構針對盤查數據出具確信報告。', requiredFor: ['100b', 'high'] },
+            { id: 'f4', title: '揭露董事會氣候變遷治理與監督機制', desc: '說明董事會及永續委員會監督氣候風險與減碳目標的頻率。', requiredFor: ['100b', '50b', '20b', 'high'] },
+            { id: 'f5', title: '依循 TCFD / IFRS S2 架構揭露氣候風險與財務影響', desc: '包含轉型風險、實體風險、情境分析及指標與目標。', requiredFor: ['100b', '50b', 'high'] },
+            { id: 'f6', title: '設定明確溫室氣體減量基準年與年度減碳目標', desc: '揭露短中長期減碳路徑圖與當年度達成情形。', requiredFor: ['100b', '50b', '20b', 'high'] }
+        ];
+        const fscChecked = { f1: true, f2: true, f3: false, f4: true, f5: false, f6: true };
+
+        function renderFSCChecklist() {
+            const cap = document.getElementById('fscCapital').value;
+            const isHigh = document.getElementById('fscHighCarbon').checked;
+            const applicable = FSC_ITEMS.filter(it => it.requiredFor.includes(cap) || (isHigh && it.requiredFor.includes('high')));
+            const doneCount = applicable.filter(it => fscChecked[it.id]).length;
+            const pct = applicable.length ? Math.round((doneCount / applicable.length) * 100) : 0;
+
+            document.getElementById('fscScoreBadge').textContent = `${pct}%`;
+            document.getElementById('fscProgressBar').style.width = `${pct}%`;
+            document.getElementById('fscProgressText').textContent = `已完成 ${doneCount} / ${applicable.length} 項法定合規檢核`;
+            document.getElementById('fscDeadlineHint').textContent = isHigh ? '高碳排重點產業：適用最嚴格合併盤查與確信時程' : (cap === '100b' ? '大型上市櫃：需完成合併邊界與第三方確信' : '建議提前布局合併盤查與 IFRS S2 揭露');
+
+            const missing = applicable.filter(it => !fscChecked[it.id]);
+            const warnBox = document.getElementById('fscWarningBox');
+            if (missing.length > 0) {
+                warnBox.classList.remove('hidden');
+                warnBox.innerHTML = `<p class="font-bold"><i class="fa-solid fa-triangle-exclamation mr-1"></i>缺失預警：尚有 ${missing.length} 項重點合規項目未完成</p><p>${missing.map(m => `• ${m.title}`).join('<br>')}</p>`;
+            } else {
+                warnBox.classList.add('hidden');
+            }
+
+            document.getElementById('fscListContainer').innerHTML = applicable.map(it => {
+                const ok = !!fscChecked[it.id];
+                return `<label class="flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition ${ok ? 'bg-emerald-50/70 border-emerald-200' : 'bg-white border-slate-200 hover:border-amber-300'}">
+                    <input type="checkbox" ${ok ? 'checked' : ''} onchange="fscChecked['${it.id}']=this.checked; renderFSCChecklist();" class="mt-0.5 w-4 h-4 accent-emerald-600">
+                    <div>
+                        <p class="text-sm font-bold ${ok ? 'text-emerald-950' : 'text-slate-800'}">${it.title}</p>
+                        <p class="text-xs text-slate-500 mt-0.5">${it.desc}</p>
+                    </div>
+                </label>`;
+            }).join('');
+        }
+
+        // ==========================================================
+        // 頁籤五：供應鏈 Scope 3 與內部碳定價（ICP）
+        // ==========================================================
+        let suppliers = [
+            { id: 'sup1', name: '宏達精密金屬股份有限公司', category: '原物料供應', survey: 'completed', iso: 'yes', pcf: 'ready' },
+            { id: 'sup2', name: '永興塑膠包材有限公司', category: '包材與耗材', survey: 'progress', iso: 'no', pcf: 'planning' },
+            { id: 'sup3', name: '速捷貨運物流企業', category: '運輸物流', survey: 'none', iso: 'no', pcf: 'none' },
+            { id: 'sup4', name: '聯峰電子零組件廠', category: '零組件加工', survey: 'completed', iso: 'yes', pcf: 'planning' }
+        ];
+
+        function calcSupplierRisk(s) {
+            let pts = 0;
+            if (s.survey === 'completed') pts += 2; else if (s.survey === 'progress') pts += 1;
+            if (s.iso === 'yes') pts += 2;
+            if (s.pcf === 'ready') pts += 2; else if (s.pcf === 'planning') pts += 1;
+            if (pts >= 5) return { label: '低風險', cls: 'bg-emerald-100 text-emerald-900 border-emerald-200', dot: 'bg-emerald-500', key: 'green' };
+            if (pts >= 3) return { label: '中風險', cls: 'bg-amber-100 text-amber-900 border-amber-200', dot: 'bg-amber-500', key: 'yellow' };
+            return { label: '高風險', cls: 'bg-red-100 text-red-900 border-red-200', dot: 'bg-red-500', key: 'red' };
+        }
+
+        function renderSuppliers() {
+            const surveyMap = { completed: '已完成', progress: '填寫中', none: '未填寫' };
+            const pcfMap = { ready: '已完成', planning: '規劃中', none: '無數據' };
+            let r = 0, y = 0, g = 0;
+
+            document.getElementById('suppliersTableBody').innerHTML = suppliers.map(s => {
+                const risk = calcSupplierRisk(s);
+                if (risk.key === 'red') r++; else if (risk.key === 'yellow') y++; else g++;
+                return `<tr class="hover:bg-slate-50">
+                    <td class="py-2.5 px-3 font-bold text-slate-800">${s.name}</td>
+                    <td class="py-2.5 px-3 text-slate-600">${s.category}</td>
+                    <td class="py-2.5 px-3 text-slate-600">${surveyMap[s.survey]}</td>
+                    <td class="py-2.5 px-3 text-slate-600">${s.iso === 'yes' ? '✅ 已取得' : '❌ 未取得'}</td>
+                    <td class="py-2.5 px-3 text-slate-600">${pcfMap[s.pcf]}</td>
+                    <td class="py-2.5 px-3 text-center">
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${risk.cls}">
+                            <span class="w-2 h-2 rounded-full ${risk.dot}"></span>${risk.label}
+                        </span>
+                    </td>
+                    <td class="py-2.5 px-3 text-center">
+                        <button type="button" onclick="deleteSupplier('${s.id}')" class="text-slate-400 hover:text-red-600 cursor-pointer"><i class="fa-solid fa-trash-can"></i></button>
+                    </td>
+                </tr>`;
+            }).join('');
+
+            document.getElementById('supplyRiskSummary').innerHTML = `
+                <span class="px-2 py-0.5 rounded-full bg-red-100 text-red-800">紅燈 ${r}</span>
+                <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">黃燈 ${y}</span>
+                <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">綠燈 ${g}</span>
+            `;
+        }
+
+        function addSupplier() {
+            const name = document.getElementById('supName').value.trim();
+            if (!name) { showToast('請輸入供應商名稱。', 'warning'); return; }
+            suppliers.push({
+                id: 'sup' + Date.now(),
+                name,
+                category: document.getElementById('supCategory').value,
+                survey: document.getElementById('supSurvey').value,
+                iso: document.getElementById('supIso').value,
+                pcf: document.getElementById('supPcf').value
+            });
+            document.getElementById('supName').value = '';
+            renderSuppliers();
+            showToast(`已新增供應商：${name}`);
+        }
+
+        function deleteSupplier(id) {
+            suppliers = suppliers.filter(s => s.id !== id);
+            renderSuppliers();
+        }
+
+        let icpDepts = [
+            { name: '生產製造部', pct: 55, color: '#065f46' },
+            { name: '物流運輸部', pct: 25, color: '#0d9488' },
+            { name: '總務行政部', pct: 12, color: '#10b981' },
+            { name: '研發設計部', pct: 8, color: '#6ee7b7' }
+        ];
+        let icpChartInst = null;
+
+        function renderICP() {
+            const price = Math.max(0, parseFloat(document.getElementById('icpPriceInput').value) || 0);
+            const totalTons = getTotals().all;
+            const totalPct = icpDepts.reduce((s, d) => s + Number(d.pct), 0);
+
+            document.getElementById('icpTableBody').innerHTML = icpDepts.map((d, idx) => {
+                const tons = totalTons * (d.pct / 100);
+                const cost = Math.round(tons * price);
+                return `<tr>
+                    <td class="py-2.5 px-3 font-bold text-slate-800"><span class="inline-block w-2.5 h-2.5 rounded-full mr-2" style="background:${d.color}"></span>${d.name}</td>
+                    <td class="py-2.5 px-3 text-center">
+                        <input type="number" min="0" max="100" value="${d.pct}" onchange="icpDepts[${idx}].pct=Math.max(0,Number(this.value)||0); renderICP();" class="w-16 text-center rounded border border-slate-300 py-0.5 text-xs font-bold">
+                    </td>
+                    <td class="py-2.5 px-3 text-right font-semibold text-slate-700">${fmtNum(tons, 1)}</td>
+                    <td class="py-2.5 px-3 text-right font-bold text-emerald-900">NT$ ${cost.toLocaleString()}</td>
+                </tr>`;
+            }).join('');
+
+            const sumTons = totalTons * (totalPct / 100);
+            document.getElementById('icpPctTotal').textContent = `${totalPct}%`;
+            document.getElementById('icpPctTotal').className = `py-2.5 px-3 text-center ${totalPct === 100 ? 'text-emerald-900' : 'text-red-600'}`;
+            document.getElementById('icpTonTotal').textContent = fmtNum(sumTons, 1);
+            document.getElementById('icpCostTotal').textContent = `NT$ ${Math.round(sumTons * price).toLocaleString()}`;
+
+            const ctx = document.getElementById('icpChart').getContext('2d');
+            if (icpChartInst) icpChartInst.destroy();
+            icpChartInst = new Chart(ctx, {
+                type: 'pie',
+                data: {
+                    labels: icpDepts.map(d => d.name),
+                    datasets: [{ data: icpDepts.map(d => d.pct), backgroundColor: icpDepts.map(d => d.color), borderColor: '#fff', borderWidth: 2 }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
+            });
+        }
+
+        // ==========================================================
+        // 初始化載入
+        // ==========================================================
+        window.onload = function () {
+            syncAllModules();
+            renderFSCChecklist();
+            renderSuppliers();
+        };
+    </script>
+</body>
+</html>
